@@ -1,0 +1,367 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  FARMER
+  INSURANCE_COMPANY
+  INSURANCE_OFFICER
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum AccountStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum CompanyStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}
+
+enum ProductType {
+  LIVESTOCK
+  POULTRY
+  CROP
+  VEGETABLE
+  FRUIT
+  FISH
+  BEE
+}
+
+enum PolicyStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  ARCHIVED
+}
+
+enum PurchaseStatus {
+  PENDING
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+enum ClaimStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  ADMIN_VERIFIED
+  INSURANCE_REVIEW
+  REQUEST_MORE_EVIDENCE
+  APPROVED
+  REJECTED
+  PAID
+}
+
+enum ReviewAction {
+  APPROVE
+  REJECT
+  REQUEST_MORE_EVIDENCE
+}
+
+enum EvidenceType {
+  IMAGE
+  VIDEO
+  DOCUMENT
+  AUDIO
+}
+
+enum NotificationType {
+  INFO
+  SUCCESS
+  WARNING
+  ERROR
+}
+
+enum PaymentProvider {
+  ESEWA
+  KHALTI
+  STRIPE
+  MANUAL
+}
+
+model User {
+  id             String        @id @default(uuid())
+  name           String
+  email          String?       @unique
+  phoneNumber    String?       @unique
+  passwordHash   String?
+  googleId       String?       @unique
+  role           UserRole      @default(FARMER)
+  status         AccountStatus @default(ACTIVE)
+  profilePhoto   String?
+  website        String?
+  links          Json?
+  companyName    String?
+  language       String?       @default("ne-NP")
+  isEmailVerified Boolean      @default(false)
+  lastLoginAt    DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  farmerProfile  FarmerProfile?
+  companyMember  CompanyMember?
+  refreshTokens  RefreshToken[]
+  purchases      Purchase[] @relation("UserPurchases")
+  claimedClaims  Claim[]     @relation("ClaimantClaims")
+  decidedClaims  Claim[]     @relation("ClaimDecisions")
+  reviews        ClaimReview[]
+  notifications  Notification[]
+  auditLogs      AuditLog[]
+
+  @@index([role, status])
+}
+
+model FarmerProfile {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  district       String?
+  palika         String?
+  ward           String?
+  village        String?
+  latitude       Float?
+  longitude      Float?
+  farmType       String?
+  farmSize       Float?
+  livestockJson  Json?
+  cropTypes      Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model Company {
+  id             String         @id @default(uuid())
+  name           String
+  legalName      String?
+  registrationNo String?
+  status         CompanyStatus   @default(PENDING)
+  contactEmail   String?
+  contactPhone   String?
+  website        String?
+  logoUrl        String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  members        CompanyMember[]
+  policies       Policy[]
+}
+
+model CompanyMember {
+  id          String     @id @default(uuid())
+  userId      String     @unique
+  companyId   String
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company     Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  title       String?
+  isPrimary   Boolean    @default(false)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+}
+
+model Policy {
+  id                 String        @id @default(uuid())
+  companyId          String
+  company            Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  name               String
+  productType        ProductType
+  status             PolicyStatus  @default(DRAFT)
+  premium            Decimal       @db.Decimal(18, 2)
+  coverage           Decimal       @db.Decimal(18, 2)
+  subsidyPercent     Int           @default(0)
+  eligibility        Json
+  requiredDocuments  Json
+  exclusions         Json
+  claimConditions    Json
+  description        String?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  versions           PolicyVersion[]
+  purchases          Purchase[]
+
+  @@index([companyId, productType, status])
+}
+
+model PolicyVersion {
+  id              String   @id @default(uuid())
+  policyId        String
+  policy          Policy   @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  versionNumber   Int
+  snapshot        Json
+  changelog       String?
+  effectiveFrom   DateTime  @default(now())
+  createdAt       DateTime  @default(now())
+
+  @@unique([policyId, versionNumber])
+}
+
+model Purchase {
+  id             String         @id @default(uuid())
+  userId         String
+  policyId       String
+  user           User           @relation("UserPurchases", fields: [userId], references: [id], onDelete: Restrict)
+  policy         Policy         @relation(fields: [policyId], references: [id], onDelete: Restrict)
+  status         PurchaseStatus @default(PENDING)
+  premiumPaid    Decimal        @db.Decimal(18, 2)
+  subsidyAmount  Decimal?       @db.Decimal(18, 2)
+  paymentRef     String?
+  paymentStatus  String?
+  startsAt       DateTime
+  endsAt         DateTime
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  claims         Claim[]
+
+  @@index([userId, policyId, status])
+}
+
+model Claim {
+  id               String        @id @default(uuid())
+  purchaseId       String
+  claimantId       String
+  purchase         Purchase      @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
+  claimant         User          @relation("ClaimantClaims", fields: [claimantId], references: [id], onDelete: Restrict)
+  status           ClaimStatus   @default(DRAFT)
+  incidentType     String?
+  incidentDate     DateTime?
+  incidentLocation Json?
+  description      String
+  aiSummary        Json?
+  riskScore        Int?
+  fraudFlags       Json?
+  submittedAt      DateTime?
+  decidedAt        DateTime?
+  decidedById      String?
+  decidedBy        User?         @relation("ClaimDecisions", fields: [decidedById], references: [id], onDelete: SetNull)
+  decisionNote     String?
+  payoutRef        String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  evidence         ClaimEvidence[]
+  reviews          ClaimReview[]
+  notes            ClaimNote[]
+  notifications    Notification[]
+
+  @@index([claimantId, status])
+  @@index([purchaseId, status])
+}
+
+model ClaimEvidence {
+  id          String       @id @default(uuid())
+  claimId     String
+  claim       Claim        @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  type        EvidenceType
+  url         String
+  mimeType    String?
+  fileSize    Int?
+  metadata    Json?
+  createdAt   DateTime     @default(now())
+}
+
+model ClaimReview {
+  id          String       @id @default(uuid())
+  claimId     String
+  reviewerId  String
+  claim       Claim        @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  reviewer    User         @relation(fields: [reviewerId], references: [id], onDelete: Restrict)
+  action      ReviewAction
+  note        String?
+  aiSnapshot  Json?
+  createdAt   DateTime     @default(now())
+
+  @@index([claimId, reviewerId])
+}
+
+model ClaimNote {
+  id          String   @id @default(uuid())
+  claimId     String
+  authorId    String
+  claim       Claim    @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  author      User     @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  note        String
+  createdAt   DateTime @default(now())
+}
+
+model Notification {
+  id          String           @id @default(uuid())
+  userId      String
+  claimId     String?
+  type        NotificationType @default(INFO)
+  title       String
+  body        String
+  data        Json?
+  isRead      Boolean          @default(false)
+  createdAt   DateTime         @default(now())
+  readAt      DateTime?
+
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  claim       Claim?           @relation(fields: [claimId], references: [id], onDelete: SetNull)
+
+  @@index([userId, isRead])
+}
+
+model Payment {
+  id           String          @id @default(uuid())
+  userId       String
+  purchaseId   String?
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purchase     Purchase?       @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+  provider     PaymentProvider
+  amount       Decimal         @db.Decimal(18, 2)
+  currency     String          @default("NPR")
+  providerRef  String?
+  status       String          @default("PENDING")
+  rawPayload   Json?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+}
+
+model RefreshToken {
+  id         String   @id @default(uuid())
+  userId     String
+  tokenHash  String   @unique
+  revokedAt  DateTime?
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  actorId     String?
+  action      String
+  entityType  String
+  entityId    String?
+  before      Json?
+  after       Json?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  actor       User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+}
+
+model SystemSetting {
+  id          String   @id @default(uuid())
+  key         String   @unique
+  value       Json
+  updatedAt   DateTime @updatedAt
+  createdAt   DateTime @default(now())
+}

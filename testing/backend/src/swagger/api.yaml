@@ -1,0 +1,512 @@
+paths:
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a new farmer
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, phoneNumber, password, role]
+              properties:
+                name:
+                  type: string
+                  example: Ram Bahadur Thapa
+                phoneNumber:
+                  type: string
+                  example: "9841234567"
+                password:
+                  type: string
+                  example: Farmer@1234
+                role:
+                  type: string
+                  enum: [farmer]
+                  example: farmer
+                farmerDetails:
+                  type: object
+                  properties:
+                    farmType:
+                      type: string
+                      enum: [crop, livestock]
+                      example: crop
+                    farmSize:
+                      type: number
+                      example: 5
+                    location:
+                      type: object
+                      properties:
+                        district:
+                          type: string
+                          example: Morang
+                        village:
+                          type: string
+                          example: Biratnagar
+      responses:
+        "201":
+          description: User registered successfully
+        "400":
+          description: Validation error
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Login with phone number
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phoneNumber, password]
+              properties:
+                phoneNumber:
+                  type: string
+                  example: "9847226990"
+                password:
+                  type: string
+                  example: InsurancePass123!
+      responses:
+        "200":
+          description: Login successful — returns JWT token
+        "401":
+          description: Invalid credentials
+
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Logout current user
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Logged out successfully
+
+  /api/auth/google/config:
+    get:
+      tags: [Google OAuth]
+      summary: Check if Google OAuth is enabled on server
+      security: []
+      responses:
+        "200":
+          description: Returns enabled status and available roles
+
+  /api/auth/google/url/{role}:
+    get:
+      tags: [Google OAuth]
+      summary: Get Google OAuth redirect URL for a given role
+      security: []
+      parameters:
+        - in: path
+          name: role
+          required: true
+          schema:
+            type: string
+            enum: [farmer, insurance_company]
+          example: farmer
+      responses:
+        "200":
+          description: Returns authUrl for Google OAuth redirect
+        "503":
+          description: Google OAuth not configured
+
+  /api/admin/login:
+    post:
+      tags: [Admin]
+      summary: Admin login with email
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                identifier:
+                  type: string
+                  example: admin@krishiyug.com
+                password:
+                  type: string
+                  example: AdminPassword123!
+      responses:
+        "200":
+          description: Admin login successful
+
+  /api/admin/dashboard/stats:
+    get:
+      tags: [Admin]
+      summary: Get admin dashboard statistics
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Returns claims, farmers, policies stats
+
+  /api/admin/users:
+    get:
+      tags: [Admin]
+      summary: Get all users (optional role filter)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: role
+          schema:
+            type: string
+            enum: [farmer, insurance_company, insurance_agent, ward_officer]
+      responses:
+        "200":
+          description: Array of users
+
+  /api/admin/claims/pending:
+    get:
+      tags: [Admin]
+      summary: Get all pending claims for admin review
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Array of pending claims
+
+  /api/admin/claims/verify:
+    post:
+      tags: [Admin]
+      summary: Verify/approve a claim
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                claimId:
+                  type: string
+                  example: 66a1f2b3c4d5e6f7a8b9c0d1
+                remarks:
+                  type: string
+                  example: Documents verified successfully
+      responses:
+        "200":
+          description: Claim verified
+
+  /api/admin/claims/reject:
+    post:
+      tags: [Admin]
+      summary: Reject a claim
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                claimId:
+                  type: string
+                reason:
+                  type: string
+                  example: Insufficient documentation
+      responses:
+        "200":
+          description: Claim rejected
+
+  /api/policies/all:
+    get:
+      tags: [Policies]
+      summary: Get all insurance policies (admin)
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Array of all policies
+
+  /api/policies/recommended:
+    get:
+      tags: [Policies]
+      summary: Get recommended policies for authenticated farmer
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Array of recommended policies
+
+  /api/policies:
+    post:
+      tags: [Policies]
+      summary: Create a new policy (admin)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                  example: Paddy Crop Shield
+                description:
+                  type: string
+                premium:
+                  type: number
+                  example: 1500
+                coverageAmount:
+                  type: number
+                  example: 50000
+                cropTypes:
+                  type: array
+                  items:
+                    type: string
+                  example: [Paddy, Wheat]
+      responses:
+        "201":
+          description: Policy created
+
+  /api/policies/buy:
+    post:
+      tags: [Policies]
+      summary: Initiate policy purchase (farmer) — returns eSewa payment params
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                policyId:
+                  type: string
+                landArea:
+                  type: number
+                  example: 3
+                cropType:
+                  type: string
+                  example: Paddy
+      responses:
+        "201":
+          description: Purchase initiated — returns esewaParams and esewaUrl
+
+  /api/policies/payment/verify:
+    post:
+      tags: [Policies]
+      summary: Verify eSewa payment callback
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: string
+                  description: Base64-encoded eSewa response payload
+      responses:
+        "200":
+          description: Payment verified, policy activated
+
+  /api/claims/submit:
+    post:
+      tags: [Claims]
+      summary: Submit a new insurance claim (farmer)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                policyId:
+                  type: string
+                description:
+                  type: string
+                damageType:
+                  type: string
+                image:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: Claim submitted
+
+  /api/claims/my-claims:
+    get:
+      tags: [Claims]
+      summary: Get authenticated farmer's claims
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Array of claims
+
+  /api/insurance/dashboard:
+    get:
+      tags: [Insurance]
+      summary: Insurance company dashboard stats
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Dashboard stats
+
+  /api/insurance/claims/verified:
+    get:
+      tags: [Insurance]
+      summary: Get admin-verified claims for this insurance company
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Array of verified claims
+
+  /api/insurance/claims/decide:
+    post:
+      tags: [Insurance]
+      summary: Approve or reject a claim (insurance company)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                claimId:
+                  type: string
+                action:
+                  type: string
+                  enum: [approved, rejected]
+                reason:
+                  type: string
+      responses:
+        "200":
+          description: Claim decision recorded
+
+  /api/notifications:
+    get:
+      tags: [Notifications]
+      summary: Get all notifications for authenticated user
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Array of notifications
+
+  /api/notifications/unread:
+    get:
+      tags: [Notifications]
+      summary: Get unread notifications count and list
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Unread notifications
+
+  /api/location/reverse-geocode:
+    post:
+      tags: [Location]
+      summary: Reverse geocode lat/lng to district and palika
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                lat:
+                  type: number
+                  example: 26.4525
+                lng:
+                  type: number
+                  example: 87.2718
+      responses:
+        "200":
+          description: Returns district, palika, fullAddress
+
+  /api/ai/chat:
+    post:
+      tags: [AI]
+      summary: Chat with KrishiYug AI assistant
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                history:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      role:
+                        type: string
+                        enum: [user, model]
+                      parts:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            text:
+                              type: string
+                  example:
+                    - role: user
+                      parts:
+                        - text: What crops can I insure?
+      responses:
+        "200":
+          description: AI response text
+
+  /api/profile:
+    get:
+      tags: [Profile]
+      summary: Get authenticated user profile
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: User profile data
+    patch:
+      tags: [Profile]
+      summary: Update user profile (supports file upload)
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                profilePicture:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: Profile updated
+
+  /health:
+    get:
+      tags: [Auth]
+      summary: Health check
+      security: []
+      responses:
+        "200":
+          description: Server is running

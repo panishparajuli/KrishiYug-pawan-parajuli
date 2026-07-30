@@ -29,6 +29,7 @@ export default defineConfig({
   },
   server: {
     // Development server optimizations
+    open: true,
     hmr: {
       overlay: false,
     },
